@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmogShield — Winter Smog &amp; Air Quality Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div>
+        <p class="eyebrow">PromptWars: Climate &amp; Urban Resilience</p>
+        <h1>SmogShield</h1>
+        <p class="subtitle">
+          GenAI-powered daily routines, indoor air hacks, and low-emission swaps tailored to your city and household.
+        </p>
+      </div>
+      <div class="status-pill" id="engine-status" aria-live="polite">
+        Checking engine status…
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container layout-grid">
+    <section class="card form-card" aria-labelledby="profile-heading">
+      <div class="section-head">
+        <h2 id="profile-heading">Household &amp; Location Context</h2>
+        <div class="preset-row" role="group" aria-label="Quick demo presets">
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="delhi">Delhi Family</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="lahore">Elderly, No Purifier</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="london">Solo Commuter</button>
+        </div>
+      </div>
+
+      <form id="advisory-form" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="city">City or Town <span aria-hidden="true">*</span></label>
+            <input id="city" name="city" type="text" required minlength="2" maxlength="80" value="Delhi" autocomplete="address-level2" />
+            <small class="hint">Used to fetch live US AQI &amp; PM2.5 (with winter baseline fallback).</small>
+          </div>
+
+          <div class="field">
+            <label for="household_size">Household Size</label>
+            <input id="household_size" name="household_size" type="number" min="1" max="15" value="4" />
+          </div>
+
+          <div class="field">
+            <label for="commute_mode">Primary Commute</label>
+            <select id="commute_mode" name="commute_mode">
+              <option value="car">Personal Car</option>
+              <option value="two_wheeler">Two-Wheeler / Scooter</option>
+              <option value="carpool">Carpool</option>
+              <option value="public_transit">Metro / Bus / Rail</option>
+              <option value="walk_cycle">Walk / Cycle</option>
+              <option value="remote">Work / Study from Home</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="commute_km_per_day">Daily Round-Trip (km)</label>
+            <input id="commute_km_per_day" name="commute_km_per_day" type="number" min="0" max="200" step="1" value="18" />
+          </div>
+
+          <div class="field">
+            <label for="cooking_fuel">Cooking Fuel</label>
+            <select id="cooking_fuel" name="cooking_fuel">
+              <option value="lpg_gas">LPG / Piped Natural Gas</option>
+              <option value="electric_induction">Electric / Induction</option>
+              <option value="biomass_wood">Wood / Charcoal / Biomass</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="heating_type">Winter Heating</label>
+            <select id="heating_type" name="heating_type">
+              <option value="none">None / Blankets Only</option>
+              <option value="electric_space_heater">Electric Space Heater</option>
+              <option value="gas_heater">Gas Heater</option>
+              <option value="wood_coal_stove">Wood / Coal Stove</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="budget_tier">Indoor Air Hack Budget</label>
+            <select id="budget_tier" name="budget_tier">
+              <option value="zero_cost">Zero Cost (Household items only)</option>
+              <option value="low_budget" selected>Low Budget (Under $35)</option>
+              <option value="moderate">Moderate ($35+)</option>
+            </select>
+          </div>
+
+          <div class="field field-full">
+            <fieldset class="checkbox-group">
+              <legend>Household Health &amp; Equipment</legend>
+              <label class="check-item">
+                <input type="checkbox" id="has_children" name="has_children" checked />
+                <span>Children under 12</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="has_seniors" name="has_seniors" />
+                <span>Older adults (65+)</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="respiratory_sensitivity" name="respiratory_sensitivity" />
+                <span>Asthma / COPD sensitivity</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="has_air_purifier" name="has_air_purifier" />
+                <span>Owns HEPA air purifier</span>
+              </label>
+            </fieldset>
+          </div>
+
+          <div class="field field-full">
+            <label for="lifestyle_notes">Optional Lifestyle Notes</label>
+            <textarea id="lifestyle_notes" name="lifestyle_notes" rows="2" maxlength="240" placeholder="e.g., Morning school drop-off at 7:45 AM, evening walk habit"></textarea>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="submit-btn" class="btn btn-primary">
+            Generate SmogShield Plan
+          </button>
+          <p id="form-error" class="error-text" role="alert" hidden></p>
+        </div>
+      </form>
+    </section>
+
+    <section class="results-col" aria-live="polite" aria-busy="false" id="results-region">
+      <div class="card empty-state" id="empty-state">
+        <h2>Ready to Personalize Your Plan</h2>
+        <p>
+          Enter your city and household details, then select <strong>Generate SmogShield Plan</strong> to view
+          live AQI context, a low-emission daily routine, indoor air quality hacks, and your quantified PM2.5 &amp; CO<sub>2</sub>e impact.
+        </p>
+      </div>
+
+      <div id="advisory-output" hidden>
+        <article class="card aqi-banner" id="aqi-banner">
+          <div class="aqi-top">
+            <div>
+              <span class="badge" id="aqi-badge">US AQI —</span>
+              <span class="badge badge-muted" id="mode-badge">—</span>
+            </div>
+            <span class="meta-text" id="aqi-source">—</span>
+          </div>
+          <h2 id="advisory-headline">—</h2>
+          <p id="advisory-risk">—</p>
+        </article>
+
+        <section class="metrics-grid" aria-label="Quantified Household Impact">
+          <article class="card metric-card">
+            <p class="metric-label">Indoor PM<sub>2.5</sub> Reduction</p>
+            <p class="metric-value" id="metric-pm25-pct">—</p>
+            <p class="metric-sub" id="metric-pm25-range">—</p>
+          </article>
+          <article class="card metric-card">
+            <p class="metric-label">Weekly CO<sub>2</sub>e Avoided</p>
+            <p class="metric-value" id="metric-co2-week">—</p>
+            <p class="metric-sub" id="metric-co2-year">—</p>
+          </article>
+        </section>
+
+        <article class="card">
+          <h3>Low-Emission Daily Routine</h3>
+          <div id="routine-list" class="stack-list"></div>
+        </article>
+
+        <article class="card">
+          <h3>Indoor Air Quality (IAQ) Hacks</h3>
+          <div id="hacks-list" class="stack-list"></div>
+        </article>
+
+        <article class="card">
+          <h3>Sustainable Alternatives &amp; Direct Impact</h3>
+          <div id="alternatives-list" class="stack-list"></div>
+          <p class="methodology-note" id="methodology-note"></p>
+        </article>
+
+        <article class="card community-card">
+          <h3>Community &amp; Neighborhood Action</h3>
+          <p id="community-action">—</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer container">
+    <p>SmogShield · Built with Google Gemini API &amp; Open-Meteo Air Quality Data.</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -18,7 +18,7 @@
           GenAI-powered daily routines, indoor air hacks, and low-emission swaps tailored to your city and household.
         </p>
       </div>
-      <div class="status-pill" id="engine-status" aria-live="polite">
+      <div class="status-pill" id="engine-status" role="status" aria-live="polite">
         Checking engine status…
       </div>
     </div>
@@ -35,12 +35,12 @@
         </div>
       </div>
 
-      <form id="advisory-form" novalidate>
+      <form id="advisory-form" aria-label="Household smog advisory form" novalidate>
         <div class="form-grid">
           <div class="field">
             <label for="city">City or Town <span aria-hidden="true">*</span></label>
-            <input id="city" name="city" type="text" required minlength="2" maxlength="80" value="Delhi" autocomplete="address-level2" />
-            <small class="hint">Used to fetch live US AQI &amp; PM2.5 (with winter baseline fallback).</small>
+            <input id="city" name="city" type="text" required aria-required="true" aria-describedby="city-hint" minlength="2" maxlength="80" value="Delhi" autocomplete="address-level2" />
+            <small id="city-hint" class="hint">Used to fetch live US AQI &amp; PM2.5 (with winter baseline fallback).</small>
           </div>
 
           <div class="field">

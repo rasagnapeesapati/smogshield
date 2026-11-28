@@ -93,6 +93,7 @@ function applyPreset(key) {
   if (!preset) return;
 
   document.getElementById("city").value = preset.city;
+  document.getElementById("city").setAttribute("aria-invalid", "false");
   document.getElementById("household_size").value = preset.household_size;
   document.getElementById("commute_mode").value = preset.commute_mode;
   document.getElementById("commute_km_per_day").value = preset.commute_km_per_day;
@@ -181,6 +182,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const form = document.getElementById("advisory-form");
+  const cityInput = document.getElementById("city");
   const submitBtn = document.getElementById("submit-btn");
   const errorEl = document.getElementById("form-error");
   const resultsRegion = document.getElementById("results-region");
@@ -189,13 +191,15 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     errorEl.hidden = true;
 
-    const city = document.getElementById("city").value.trim();
+    const city = cityInput.value.trim();
     if (city.length < 2) {
+      cityInput.setAttribute("aria-invalid", "true");
       errorEl.textContent = "Please enter a valid city name (at least 2 characters).";
       errorEl.hidden = false;
-      document.getElementById("city").focus();
+      cityInput.focus();
       return;
     }
+    cityInput.setAttribute("aria-invalid", "false");
 
     const payload = {
       city,
@@ -227,7 +231,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       const data = await res.json();
       renderAdvisory(data);
-    } catch (err) {
+    } catch {
       errorEl.textContent = "Could not generate advisory right now. Please check your inputs and try again.";
       errorEl.hidden = false;
     } finally {

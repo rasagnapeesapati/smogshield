@@ -1,11 +1,19 @@
 """Air Quality Index (AQI) lookup with Open-Meteo integration, TTL cache, and offline fallback."""
 
+import logging
 import time
 from typing import Dict, Tuple
 import httpx
 
 from app.config import settings
-from app.models import AQIInfo
+from app.models import AQIInfo, RiskLevel
+
+logger = logging.getLogger(__name__)
+
+OPEN_METEO_GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
+OPEN_METEO_AQ_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+REQUEST_TIMEOUT_SECONDS = 5.0
+DEFAULT_BASELINE_AQI = (175, 92.0, 145.0)
 
 # In-memory TTL cache: city_key -> (expires_at_epoch, AQIInfo)
 _AQI_CACHE: Dict[str, Tuple[float, AQIInfo]] = {}
@@ -24,7 +32,7 @@ _WINTER_BASELINES: Dict[str, Tuple[str, int, float, float]] = {
 }
 
 
-def classify_aqi(us_aqi: int) -> Tuple[str, str]:
+def classify_aqi(us_aqi: int) -> Tuple[str, RiskLevel]:
     """Map US AQI score to (human category, internal risk_level)."""
     if us_aqi <= 50:
         return "Good", "low"
@@ -44,7 +52,8 @@ def _build_baseline_aqi(city: str) -> AQIInfo:
     if key in _WINTER_BASELINES:
         resolved, aqi, pm25, pm10 = _WINTER_BASELINES[key]
     else:
-        resolved, aqi, pm25, pm10 = (city.strip(), 175, 92.0, 145.0)
+        aqi, pm25, pm10 = DEFAULT_BASELINE_AQI
+        resolved = city.strip()
     category, risk_level = classify_aqi(aqi)
     return AQIInfo(
         city=city.strip(),
@@ -53,7 +62,7 @@ def _build_baseline_aqi(city: str) -> AQIInfo:
         pm25_ug_m3=pm25,
         pm10_ug_m3=pm10,
         category=category,
-        risk_level=risk_level,  # type: ignore[arg-type]
+        risk_level=risk_level,
         source="estimated_baseline",
     )
 
@@ -68,30 +77,27 @@ async def fetch_city_aqi(city: str) -> AQIInfo:
         return cached[1]
 
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
             geo_resp = await client.get(
-                "https://geocoding-api.open-meteo.com/v1/search",
+                OPEN_METEO_GEO_URL,
                 params={"name": city.strip(), "count": 1, "language": "en", "format": "json"},
             )
             geo_resp.raise_for_status()
-            geo_data = geo_resp.json()
-            results = geo_data.get("results") or []
+            results = geo_resp.json().get("results") or []
             if not results:
                 baseline = _build_baseline_aqi(city)
                 _AQI_CACHE[cache_key] = (now + settings.cache_ttl_seconds, baseline)
                 return baseline
 
             loc = results[0]
-            lat = loc["latitude"]
-            lon = loc["longitude"]
             resolved_parts = [p for p in (loc.get("name"), loc.get("admin1"), loc.get("country")) if p]
             resolved_location = ", ".join(resolved_parts)
 
             aq_resp = await client.get(
-                "https://air-quality-api.open-meteo.com/v1/air-quality",
+                OPEN_METEO_AQ_URL,
                 params={
-                    "latitude": lat,
-                    "longitude": lon,
+                    "latitude": loc["latitude"],
+                    "longitude": loc["longitude"],
                     "current": "us_aqi,pm2_5,pm10",
                 },
             )
@@ -110,12 +116,13 @@ async def fetch_city_aqi(city: str) -> AQIInfo:
                 pm25_ug_m3=max(0.0, pm25),
                 pm10_ug_m3=max(0.0, pm10),
                 category=category,
-                risk_level=risk_level,  # type: ignore[arg-type]
+                risk_level=risk_level,
                 source="open_meteo_live",
             )
             _AQI_CACHE[cache_key] = (now + settings.cache_ttl_seconds, info)
             return info
-    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+    except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
+        logger.warning("Live AQI lookup failed for '%s' (%s); using baseline.", city, type(exc).__name__)
         baseline = _build_baseline_aqi(city)
         _AQI_CACHE[cache_key] = (now + settings.cache_ttl_seconds, baseline)
         return baseline

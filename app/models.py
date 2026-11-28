@@ -1,6 +1,6 @@
 """Pydantic schemas for SmogShield inputs, AQI data, and advisory outputs."""
 
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, validator
 
 
@@ -8,6 +8,21 @@ CommuteMode = Literal["car", "two_wheeler", "public_transit", "carpool", "walk_c
 CookingFuel = Literal["lpg_gas", "electric_induction", "biomass_wood"]
 HeatingType = Literal["none", "electric_space_heater", "gas_heater", "wood_coal_stove"]
 BudgetTier = Literal["zero_cost", "low_budget", "moderate"]
+RiskLevel = Literal["low", "moderate", "high", "very_high", "severe"]
+
+
+def model_to_dict(instance: BaseModel) -> Dict[str, Any]:
+    """Return a dict representation compatible with both Pydantic v1 and v2."""
+    if hasattr(instance, "model_dump"):
+        return instance.model_dump()  # type: ignore[no-any-return]
+    return instance.dict()
+
+
+def copy_model_with(instance: BaseModel, **updates: Any) -> Any:
+    """Return a shallow copy with updated fields compatible with Pydantic v1 and v2."""
+    if hasattr(instance, "model_copy"):
+        return instance.model_copy(update=updates)
+    return instance.copy(update=updates)
 
 
 class HouseholdProfile(BaseModel):
@@ -35,6 +50,7 @@ class HouseholdProfile(BaseModel):
 
     @validator("city")
     def clean_city(cls, value: str) -> str:
+        """Normalize whitespace and enforce minimum city length."""
         cleaned = " ".join(value.strip().split())
         if len(cleaned) < 2:
             raise ValueError("City name must contain at least 2 characters.")
@@ -42,6 +58,7 @@ class HouseholdProfile(BaseModel):
 
     @validator("lifestyle_notes")
     def clean_notes(cls, value: Optional[str]) -> str:
+        """Normalize optional lifestyle notes."""
         if not value:
             return ""
         return " ".join(value.strip().split())
@@ -56,7 +73,7 @@ class AQIInfo(BaseModel):
     pm25_ug_m3: float = Field(..., ge=0.0)
     pm10_ug_m3: float = Field(..., ge=0.0)
     category: str
-    risk_level: Literal["low", "moderate", "high", "very_high", "severe"]
+    risk_level: RiskLevel
     source: Literal["open_meteo_live", "estimated_baseline"]
 
 

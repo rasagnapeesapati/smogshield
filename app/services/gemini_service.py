@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import time
 from typing import Any, Dict, Tuple
 
@@ -14,16 +15,21 @@ from app.models import (
     IndoorHack,
     RoutineItem,
     SustainableAlternative,
+    copy_model_with,
+    model_to_dict,
 )
+
+logger = logging.getLogger(__name__)
 
 # In-memory TTL cache for advisory plans
 _ADVISORY_CACHE: Dict[str, Tuple[float, AdvisoryResponse]] = {}
+AQI_BUCKET_SIZE = 25
 
 
 def _build_cache_key(profile: HouseholdProfile, aqi: AQIInfo) -> str:
-    aqi_bucket = (aqi.us_aqi // 25) * 25
+    aqi_bucket = (aqi.us_aqi // AQI_BUCKET_SIZE) * AQI_BUCKET_SIZE
     payload = {
-        "profile": profile.dict(),
+        "profile": model_to_dict(profile),
         "aqi_bucket": aqi_bucket,
         "resolved": aqi.resolved_location,
     }
@@ -162,7 +168,7 @@ def _call_gemini_sync(
     impact: ImpactSummary,
 ) -> Dict[str, Any]:
     """Call Google Gemini API using google-genai SDK and return parsed JSON dict."""
-    from google import genai  # Imported lazily so offline tests work without SDK
+    from google import genai
     from google.genai import types
 
     client = genai.Client(api_key=settings.gemini_api_key)
@@ -233,8 +239,7 @@ async def generate_advisory(
 
     cached = _ADVISORY_CACHE.get(cache_key)
     if cached and cached[0] > now:
-        hit = cached[1].copy(update={"cached": True})
-        return hit
+        return copy_model_with(cached[1], cached=True)
 
     if settings.has_gemini_key:
         try:
@@ -255,9 +260,10 @@ async def generate_advisory(
             )
             _ADVISORY_CACHE[cache_key] = (now + settings.cache_ttl_seconds, advisory)
             return advisory
-        except Exception:
-            # Fail safely to deterministic advisory so the user is never blocked
-            pass
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            logger.warning("Gemini response parsing failed (%s); using fallback.", type(exc).__name__)
+        except Exception as exc:
+            logger.warning("Gemini API request failed (%s); using fallback.", type(exc).__name__)
 
     fallback = _build_fallback_advisory(profile, aqi, impact)
     _ADVISORY_CACHE[cache_key] = (now + settings.cache_ttl_seconds, fallback)
